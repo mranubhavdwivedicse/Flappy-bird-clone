@@ -20,7 +20,8 @@ The game implements all functional requirements outlined in Problem Statement No
 2. **Obstacle Pipes:** Pairs of upper and lower vertical pipes (width 60 px, vertical gap 150 px) move from right to left at 3 pixels/frame.
 3. **Collision Detection:** Bounding box collisions check whether the bird touches the upper pipe, lower pipe, ground ($y \ge 560$ px), or ceiling ($y < 0$ px). Any collision triggers the Game Over state.
 4. **Scoring System:** Exactly $+1$ point is awarded when the bird successfully clears a pipe pair ($x_{\text{bird}} > x_{\text{pipe}} + \text{width}$).
-5. **Acceptance Testing:** All 4 required test cases have been implemented and verified to pass with 100% accuracy.
+5. **Persistent High Score & Enhanced UI:** The highest score is saved automatically to `highscore.txt` (created with `0` if missing) and displayed across the Start Screen, active gameplay HUD, and Game Over summary card (with restart via `SPACE`/`R` and quit via `Q`/`ESC`).
+6. **Acceptance Testing:** All 4 required test cases have been implemented and verified to pass with 100% accuracy.
 
 ---
 
@@ -92,9 +93,13 @@ The source code in `main.py` is organized into clean, modular classes:
    - `is_colliding(bird_rect)`: Uses `pygame.Rect.colliderect` for bounding box collision checks.
 
 3. **`main()` Function:**
-   - Manages game states (`READY`, `PLAYING`, `GAME_OVER`).
-   - Dispatches user input (SPACE, UP, R, T, ESC).
-   - Manages scoring and screen refresh at 60 FPS.
+   - Manages game states (`READY`, `PLAYING`, `GAME_OVER`) and `reset_game()` helper.
+   - Dispatches user input (`SPACE`, `UP`, `R`, `T`, `Q`, `ESC`, Left Click).
+   - Manages scoring, high score updates, and screen refresh at 60 FPS.
+
+4. **High Score & UI Helpers:**
+   - `load_high_score()` / `save_high_score()`: Reads and writes the persistent high score in `highscore.txt`, auto-creating the file with `0` if missing.
+   - `draw_text()` / `draw_panel()`: Renders centered shadowed text and rounded menu cards for the Start and Game Over screens.
 
 ---
 

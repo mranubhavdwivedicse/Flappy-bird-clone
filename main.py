@@ -34,6 +34,7 @@ except ImportError:
 SCREEN_WIDTH = 400
 SCREEN_HEIGHT = 600
 FPS = 60
+HIGH_SCORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "highscore.txt")
 
 # Physics Parameters
 GRAVITY = 1
@@ -56,6 +57,27 @@ WHITE = (255, 255, 255)
 BLACK = (30, 30, 30)
 RED = (240, 60, 60)
 GREEN = (40, 180, 80)
+CARD_BG = (245, 240, 220)
+CARD_BORDER = (90, 75, 50)
+GOLD = (190, 125, 0)
+
+
+def load_high_score():
+    """Load the saved high score from highscore.txt (create it if missing)."""
+    if not os.path.exists(HIGH_SCORE_FILE):
+        save_high_score(0)
+        return 0
+    try:
+        with open(HIGH_SCORE_FILE, "r", encoding="utf-8") as file:
+            return max(0, int(file.read().strip()))
+    except (ValueError, OSError):
+        return 0
+
+
+def save_high_score(high_score):
+    """Save the high score to highscore.txt."""
+    with open(HIGH_SCORE_FILE, "w", encoding="utf-8") as file:
+        file.write(str(high_score))
 
 
 class Bird:
@@ -130,7 +152,7 @@ class Pipe:
 
     def draw(self, screen):
         top_rect = pygame.Rect(self.x, 0, self.width, self.top_height)
-        bottom_rect = pygame.Rect(self.x, self.bottom_y, self.width, SCREEN_HEIGHT - self.bottom_y)
+        bottom_rect = pygame.Rect(self.x, self.bottom_y, self.width, GROUND_Y - self.bottom_y)
 
         # Top Pipe
         pygame.draw.rect(screen, PIPE_COLOR, top_rect)
@@ -160,6 +182,22 @@ def draw_background(screen):
     pygame.draw.rect(screen, GROUND_COLOR, (0, GROUND_Y, SCREEN_WIDTH, GROUND_HEIGHT))
     pygame.draw.rect(screen, GROUND_GRASS, (0, GROUND_Y, SCREEN_WIDTH, 8))
     pygame.draw.line(screen, BLACK, (0, GROUND_Y), (SCREEN_WIDTH, GROUND_Y), 2)
+
+
+def draw_text(screen, text, font, color, center_x, y, shadow=True):
+    """Draw horizontally centered text with an optional dark drop-shadow."""
+    if shadow:
+        shadow_surf = font.render(text, True, BLACK)
+        screen.blit(shadow_surf, (center_x - shadow_surf.get_width() // 2 + 2, y + 2))
+    text_surf = font.render(text, True, color)
+    screen.blit(text_surf, (center_x - text_surf.get_width() // 2, y))
+
+
+def draw_panel(screen, x, y, width, height):
+    """Draw a simple rounded card for menus and score summaries."""
+    panel_rect = pygame.Rect(x, y, width, height)
+    pygame.draw.rect(screen, CARD_BG, panel_rect, border_radius=12)
+    pygame.draw.rect(screen, CARD_BORDER, panel_rect, 3, border_radius=12)
 
 
 # ==============================================================================
@@ -265,13 +303,24 @@ def main():
     font_medium = pygame.font.SysFont("Arial", 22, bold=True)
     font_small = pygame.font.SysFont("Arial", 16, bold=True)
 
+    high_score = load_high_score()
     bird = Bird()
     pipes = []
     score = 0
+    new_high_score = False
     state = "READY"  # "READY", "PLAYING", "GAME_OVER"
     pipe_timer = 0
     test_message = ""
     test_timer = 0
+
+    def reset_game(new_state):
+        nonlocal bird, pipes, score, pipe_timer, new_high_score, state
+        bird = Bird()
+        pipes = []
+        score = 0
+        pipe_timer = 0
+        new_high_score = False
+        state = new_state
 
     running = True
     while running:
@@ -287,17 +336,11 @@ def main():
                     elif state == "PLAYING":
                         bird.flap()
                     elif state == "GAME_OVER":
-                        bird = Bird()
-                        pipes = []
-                        score = 0
-                        state = "PLAYING"
+                        reset_game("PLAYING")
                         bird.flap()
 
                 elif event.key == pygame.K_r:
-                    bird = Bird()
-                    pipes = []
-                    score = 0
-                    state = "READY"
+                    reset_game("READY")
 
                 elif event.key == pygame.K_t:
                     # In-game test case runner
@@ -305,7 +348,7 @@ def main():
                     test_message = "All 4 Test Cases PASSED!" if all_ok else "Test Failed"
                     test_timer = 150
 
-                elif event.key == pygame.K_ESCAPE:
+                elif event.key in (pygame.K_ESCAPE, pygame.K_q):
                     running = False
 
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -313,10 +356,7 @@ def main():
                     state = "PLAYING"
                     bird.flap()
                 elif state == "GAME_OVER":
-                    bird = Bird()
-                    pipes = []
-                    score = 0
-                    state = "PLAYING"
+                    reset_game("PLAYING")
                     bird.flap()
 
         # Update
@@ -343,6 +383,10 @@ def main():
                 if not pipe.passed and bird.x > (pipe.x + pipe.width):
                     pipe.passed = True
                     score += 1
+                    if score > high_score:
+                        high_score = score
+                        new_high_score = True
+                        save_high_score(high_score)
 
             pipes = [p for p in pipes if not p.is_offscreen()]
 
@@ -356,24 +400,30 @@ def main():
 
         # UI Text
         if state == "READY":
-            title = font_large.render("FLAPPY BIRD", True, WHITE)
-            hint = font_medium.render("Press SPACE to Fly", True, BLACK)
-            test_hint = font_small.render("Press [T] to Run Tests", True, (60, 60, 60))
-            screen.blit(title, (SCREEN_WIDTH // 2 - title.get_width() // 2, 170))
-            screen.blit(hint, (SCREEN_WIDTH // 2 - hint.get_width() // 2, 230))
-            screen.blit(test_hint, (SCREEN_WIDTH // 2 - test_hint.get_width() // 2, 270))
+            draw_text(screen, "FLAPPY BIRD", font_large, WHITE, SCREEN_WIDTH // 2, 95)
+            draw_panel(screen, 45, 160, 310, 120)
+            draw_text(screen, "Press SPACE to Start", font_medium, BLACK, SCREEN_WIDTH // 2, 178, shadow=False)
+            draw_text(screen, f"High Score: {high_score}", font_medium, GOLD, SCREEN_WIDTH // 2, 212, shadow=False)
+            draw_text(screen, "[T] Run Tests   |   [Q/ESC] Quit", font_small, (80, 80, 80), SCREEN_WIDTH // 2, 248, shadow=False)
 
         elif state == "PLAYING":
-            score_txt = font_large.render(str(score), True, WHITE)
-            screen.blit(score_txt, (SCREEN_WIDTH // 2 - score_txt.get_width() // 2, 35))
+            draw_text(screen, str(score), font_large, WHITE, SCREEN_WIDTH // 2, 28)
+            high_text = f"High Score: {high_score}"
+            high_surf = font_small.render(high_text, True, WHITE)
+            high_shadow = font_small.render(high_text, True, BLACK)
+            high_x = SCREEN_WIDTH - high_surf.get_width() - 12
+            screen.blit(high_shadow, (high_x + 1, 13))
+            screen.blit(high_surf, (high_x, 12))
 
         elif state == "GAME_OVER":
-            over_txt = font_large.render("GAME OVER", True, RED)
-            score_txt = font_medium.render(f"Score: {score}", True, BLACK)
-            restart_txt = font_small.render("Press SPACE or R to Restart", True, (40, 40, 40))
-            screen.blit(over_txt, (SCREEN_WIDTH // 2 - over_txt.get_width() // 2, 180))
-            screen.blit(score_txt, (SCREEN_WIDTH // 2 - score_txt.get_width() // 2, 235))
-            screen.blit(restart_txt, (SCREEN_WIDTH // 2 - restart_txt.get_width() // 2, 275))
+            draw_panel(screen, 45, 130, 310, 245)
+            draw_text(screen, "GAME OVER", font_large, RED, SCREEN_WIDTH // 2, 148)
+            if new_high_score:
+                draw_text(screen, "NEW HIGH SCORE!", font_small, GOLD, SCREEN_WIDTH // 2, 198, shadow=False)
+            draw_text(screen, f"Score: {score}", font_medium, BLACK, SCREEN_WIDTH // 2, 224, shadow=False)
+            draw_text(screen, f"High Score: {high_score}", font_medium, GOLD, SCREEN_WIDTH // 2, 256, shadow=False)
+            draw_text(screen, "Press SPACE or R to Restart", font_small, BLACK, SCREEN_WIDTH // 2, 304, shadow=False)
+            draw_text(screen, "Press Q or ESC to Quit", font_small, (90, 90, 90), SCREEN_WIDTH // 2, 334, shadow=False)
 
         # Test message banner
         if test_timer > 0:

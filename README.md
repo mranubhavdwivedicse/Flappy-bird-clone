@@ -17,6 +17,7 @@ This project is an arcade-style Flappy Bird game created in Python using the `py
 - Green pipes spawn periodically and move from right to left at a constant speed.
 - The player scores **+1 point** every time the bird successfully passes through a pipe gap.
 - The game ends if the bird hits a pipe, hits the ground, or leaves the screen through the ceiling.
+- A persistent **High Score** is tracked and saved automatically to `highscore.txt`, displayed on the Start, Gameplay, and Game Over screens.
 
 ---
 
@@ -31,6 +32,7 @@ This project is an arcade-style Flappy Bird game created in Python using the `py
 | **Pipe Dimensions** | Width: `60` px, Gap: `150` px | Moving left at `3` px/frame |
 | **Boundaries** | Ground at $y = 600$, Ceiling at $y = 0$ | Collision if $y + 30 \ge 600$ or $y < 0$ |
 | **Scoring** | `+1` point per pipe | Added when bird passes the pipe right edge |
+| **High Score** | Saved in `highscore.txt` | Auto-created (`0` default); updated when `score > high_score` |
 
 ---
 
@@ -87,9 +89,9 @@ python main.py --test
 | Key | Action |
 | :--- | :--- |
 | **SPACE** / **UP Arrow** / **Mouse Click** | Flap wings / Start game / Restart |
-| **R** | Restart game |
+| **R** | Restart game (preserves saved high score) |
 | **T** | Run test cases live in game |
-| **ESC** | Exit game |
+| **Q** / **ESC** | Exit game |
 
 ---
 
@@ -98,6 +100,7 @@ python main.py --test
 ```text
 Flappy-bird-clone/
 ├── main.py                     # Game source code & test suite
+├── highscore.txt               # Persistent high score storage (auto-created)
 ├── README.md                   # Documentation and user guide
 ├── summary.md                  # Project submission summary report
 └── screenshots/                # In-game and test verification screenshots
