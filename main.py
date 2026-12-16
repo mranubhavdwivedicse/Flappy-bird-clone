@@ -18,6 +18,7 @@ Specifications:
 
 import sys
 import os
+import csv
 import random
 import time
 
@@ -35,6 +36,8 @@ SCREEN_WIDTH = 400
 SCREEN_HEIGHT = 600
 FPS = 60
 HIGH_SCORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "highscore.txt")
+SCORES_CSV_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scores.csv")
+SCORES_CSV_HEADERS = ["timestamp", "score", "high_score", "new_high_score", "reason"]
 
 # Physics Parameters
 GRAVITY = 1
@@ -62,16 +65,62 @@ CARD_BORDER = (90, 75, 50)
 GOLD = (190, 125, 0)
 
 
+def ensure_scores_csv():
+    """Create scores.csv with headers if it does not exist or is empty."""
+    if not os.path.exists(SCORES_CSV_FILE) or os.path.getsize(SCORES_CSV_FILE) == 0:
+        with open(SCORES_CSV_FILE, "w", newline="", encoding="utf-8") as file:
+            writer = csv.writer(file)
+            writer.writerow(SCORES_CSV_HEADERS)
+
+
+def load_csv_scores():
+    """Load recorded game runs from scores.csv."""
+    ensure_scores_csv()
+    rows = []
+    try:
+        with open(SCORES_CSV_FILE, "r", newline="", encoding="utf-8") as file:
+            reader = csv.DictReader(file)
+            for row in reader:
+                if row and row.get("score") is not None:
+                    rows.append(row)
+    except OSError:
+        return []
+    return rows
+
+
+def save_score_to_csv(score, high_score, new_high_score, reason):
+    """Append a completed game run to scores.csv."""
+    ensure_scores_csv()
+    timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    with open(SCORES_CSV_FILE, "a", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow([timestamp, int(score), int(high_score), bool(new_high_score), reason])
+
+
 def load_high_score():
-    """Load the saved high score from highscore.txt (create it if missing)."""
+    """Load the saved high score from highscore.txt and scores.csv."""
+    file_high = 0
     if not os.path.exists(HIGH_SCORE_FILE):
         save_high_score(0)
-        return 0
-    try:
-        with open(HIGH_SCORE_FILE, "r", encoding="utf-8") as file:
-            return max(0, int(file.read().strip()))
-    except (ValueError, OSError):
-        return 0
+    else:
+        try:
+            with open(HIGH_SCORE_FILE, "r", encoding="utf-8") as file:
+                file_high = max(0, int(file.read().strip()))
+        except (ValueError, OSError):
+            file_high = 0
+
+    csv_high = 0
+    for row in load_csv_scores():
+        for key in ("score", "high_score"):
+            try:
+                csv_high = max(csv_high, int(row.get(key, 0)))
+            except (TypeError, ValueError):
+                pass
+
+    best = max(file_high, csv_high)
+    if best > file_high:
+        save_high_score(best)
+    return best
 
 
 def save_high_score(high_score):
@@ -304,6 +353,7 @@ def main():
     font_small = pygame.font.SysFont("Arial", 16, bold=True)
 
     high_score = load_high_score()
+    games_played = len(load_csv_scores())
     bird = Bird()
     pipes = []
     score = 0
@@ -362,10 +412,13 @@ def main():
         # Update
         if state == "PLAYING":
             bird.update()
+            game_over_reason = None
 
             # Boundary Collision
-            if bird.y < 0 or (bird.y + bird.size >= GROUND_Y):
-                state = "GAME_OVER"
+            if bird.y < 0:
+                game_over_reason = "Ceiling"
+            elif bird.y + bird.size >= GROUND_Y:
+                game_over_reason = "Ground"
 
             # Pipe Spawning
             pipe_timer += 1
@@ -377,8 +430,8 @@ def main():
             for pipe in pipes:
                 pipe.update()
 
-                if pipe.is_colliding(bird.get_rect()):
-                    state = "GAME_OVER"
+                if pipe.is_colliding(bird.get_rect()) and game_over_reason is None:
+                    game_over_reason = "Pipe"
 
                 if not pipe.passed and bird.x > (pipe.x + pipe.width):
                     pipe.passed = True
@@ -389,6 +442,11 @@ def main():
                         save_high_score(high_score)
 
             pipes = [p for p in pipes if not p.is_offscreen()]
+
+            if game_over_reason is not None:
+                state = "GAME_OVER"
+                save_score_to_csv(score, high_score, new_high_score, game_over_reason)
+                games_played += 1
 
         # Draw
         draw_background(screen)
@@ -416,14 +474,15 @@ def main():
             screen.blit(high_surf, (high_x, 12))
 
         elif state == "GAME_OVER":
-            draw_panel(screen, 45, 130, 310, 245)
+            draw_panel(screen, 45, 130, 310, 260)
             draw_text(screen, "GAME OVER", font_large, RED, SCREEN_WIDTH // 2, 148)
             if new_high_score:
                 draw_text(screen, "NEW HIGH SCORE!", font_small, GOLD, SCREEN_WIDTH // 2, 198, shadow=False)
             draw_text(screen, f"Score: {score}", font_medium, BLACK, SCREEN_WIDTH // 2, 224, shadow=False)
             draw_text(screen, f"High Score: {high_score}", font_medium, GOLD, SCREEN_WIDTH // 2, 256, shadow=False)
-            draw_text(screen, "Press SPACE or R to Restart", font_small, BLACK, SCREEN_WIDTH // 2, 304, shadow=False)
-            draw_text(screen, "Press Q or ESC to Quit", font_small, (90, 90, 90), SCREEN_WIDTH // 2, 334, shadow=False)
+            draw_text(screen, f"Saved to scores.csv ({games_played} runs)", font_small, (90, 90, 90), SCREEN_WIDTH // 2, 288, shadow=False)
+            draw_text(screen, "Press SPACE or R to Restart", font_small, BLACK, SCREEN_WIDTH // 2, 318, shadow=False)
+            draw_text(screen, "Press Q or ESC to Quit", font_small, (90, 90, 90), SCREEN_WIDTH // 2, 346, shadow=False)
 
         # Test message banner
         if test_timer > 0:
